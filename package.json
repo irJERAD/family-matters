@@ -1,0 +1,8 @@
+{
+  "name": "family-matters",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "node dev-server.mjs", "test": "node tests/smoke.mjs" },
+  "dependencies": { "@netlify/blobs": "^8.1.0" },
+  "devDependencies": { "playwright": "^1.48.0" }
+}
