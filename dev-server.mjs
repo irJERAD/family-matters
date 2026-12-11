@@ -3,15 +3,16 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 const mem = new Map();
-globalThis.__FM_STORE__ = { get: async k => mem.get(k) ?? null, setJSON: async (k, v) => { mem.set(k, JSON.parse(JSON.stringify(v))); } };
+globalThis.__FM_STORE__ = { get: async k => mem.get(k) ?? null, setJSON: async (k, v) => { mem.set(k, JSON.parse(JSON.stringify(v))); }, list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }) };
 const { default: handler } = await import('./netlify/functions/state.mjs');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const { default: pushHandler } = await import('./netlify/functions/push.mjs');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const root = process.cwd();
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
-  if (u.pathname === '/api/state') {
+  if (u.pathname === '/api/state' || u.pathname === '/api/push') {
     const body = ['GET', 'HEAD'].includes(req.method) ? undefined : await new Promise(r => { let d = ''; req.on('data', c => d += c); req.on('end', () => r(d)); });
-    const out = await handler(new Request(u, { method: req.method, headers: req.headers, body }));
+    const out = await (u.pathname === '/api/push' ? pushHandler : handler)(new Request(u, { method: req.method, headers: req.headers, body }));
     res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(await out.text()); return;
   }
   try {

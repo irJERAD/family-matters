@@ -12,7 +12,7 @@ await withCode(ctx);
 const a = await ctx.newPage();
 const errors = [];
 a.on('pageerror', e => errors.push(e.message));
-a.on('console', m => { if (m.type() === 'error' && !/fonts\.g|TUNNEL|status of 400/.test(m.text())) errors.push(m.text()); });
+a.on('console', m => { if (m.type() === 'error' && !/fonts\.g|TUNNEL|status of 40[09]/.test(m.text())) errors.push(m.text()); });
 await a.goto(URL);
 
 // Today

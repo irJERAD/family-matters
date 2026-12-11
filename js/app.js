@@ -439,9 +439,43 @@
     try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Family Matters', { body: msg }); } catch (e) { /* ignore */ }
   }
 
+  /* ---------- web push (alerts while the app is closed) ---------- */
+  function b64key(k) {
+    var pad = '='.repeat((4 - k.length % 4) % 4), raw = atob((k + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw.split('').map(function (c) { return c.charCodeAt(0); }));
+  }
+  function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function postSub(sub) {
+    return fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json', 'x-household': FM.sync.code() || '' }, body: JSON.stringify({ action: 'subscribe', sub: sub.toJSON(), who: me() }) });
+  }
+  function enablePush() {
+    if (!FM.sync.code()) { toast('Turn on sync first, so alerts can reach both of you.'); return Promise.resolve(); }
+    if (!pushSupported()) {
+      var ios = /iphone|ipad/i.test(navigator.userAgent);
+      toast(ios ? 'On iPhone, add this site to your Home Screen first, then open it from there.' : 'This browser cannot show alerts when the app is closed.');
+      return Promise.resolve();
+    }
+    return Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') { toast('Alerts are blocked. Allow notifications for this site in browser settings.'); return; }
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return fetch('/api/push').then(function (r) { return r.json(); }).then(function (k) {
+          if (!k.publicKey) { toast('Alerts are not set up on the server yet.'); return; }
+          return reg.pushManager.getSubscription().then(function (sub) {
+            return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64key(k.publicKey) });
+          }).then(postSub).then(function (r) { toast(r.ok ? 'Alerts are on for this device, as ' + nameOf(me()) + '.' : 'Could not turn on alerts.'); });
+        });
+      });
+    }).catch(function () { toast('Could not turn on alerts on this device.'); });
+  }
+  function syncPushWho() {
+    if (!pushSupported() || Notification.permission !== 'granted' || !FM.sync.code()) return;
+    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) { if (sub) postSub(sub); }).catch(function () { /* ignore */ });
+  }
+  if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* needs https or localhost */ }); }); }
+
   /* ---------- actions ---------- */
   var actions = {
-    me: function (d) { FM.setMe(d.id); },
+    me: function (d) { FM.setMe(d.id); syncPushWho(); },
     cancel: function () { dlg.close(); },
     newtimer: function () { timerForm(null); },
     tpl: function (d) { timerForm(TEMPLATES.filter(function (t) { return t.id === d.id; })[0]); },
@@ -549,10 +583,7 @@
         onSubmit: function (v) { if (!v.J || !v.P) return 'Both names are needed.'; FM.update(function (s) { s.people.J.name = v.J; s.people.P.name = v.P; }); }
       });
     },
-    notify: function () {
-      if (!('Notification' in window)) { toast('This browser cannot show alerts. In-page alerts still work.'); return; }
-      Notification.requestPermission().then(function (r) { toast(r === 'granted' ? 'Timer alerts are on.' : 'Alerts stay in the page only.'); });
-    },
+    notify: function () { enablePush(); },
     export: function () {
       var a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([FM.exportJSON()], { type: 'application/json' }));

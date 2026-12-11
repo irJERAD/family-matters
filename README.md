@@ -27,11 +27,18 @@ Open two tabs and click the **P** avatar in one. Each tab keeps its own identity
 - **Lists**: add, check off, claim, clear done, reminders. **Notebook**: today's page, pins, earlier this week.
 - **Alerts**: checkpoints and reminders show a toast and, if allowed, a browser notification.
 
+## Alerts when the app is closed (web push)
+Needs a one-time setup on Netlify, then each device turns alerts on itself.
+1. Generate signing keys: `npx web-push generate-vapid-keys`
+2. In Netlify > Site configuration > Environment variables, add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (mark secret) and `VAPID_SUBJECT` (for example `mailto:you@example.com`). Redeploy.
+3. On each device, open the site, turn on sync, then Sidebar > Testing tools > **Turn on alerts**. On iPhone, first Share > Add to Home Screen and open it from there.
+A function runs every minute and sends due timer checkpoints, timer ends and reminders to the right person. Alerts can arrive up to a minute late. If the app is open and visible, you get the in-page alert instead.
+
 ## Known limits
-- Alerts only fire while the app is open in a tab. Alerts with the app closed need web push, which is not built. On iPhone, notifications also need the site added to the Home Screen.
 - No accounts: "who am I" is picked per device with the avatars.
 - The "soft glass" designs are not built.
 
 ## Tests
     node dev-server.mjs &   # fresh server each run
+    node tests/notify.test.mjs              # alert logic, no browser
     npm i playwright && node tests/smoke.mjs
